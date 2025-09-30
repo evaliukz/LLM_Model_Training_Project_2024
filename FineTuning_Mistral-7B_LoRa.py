@@ -33,7 +33,6 @@ model = prepare_model_for_kbit_training(base_model)
 model = get_peft_model(model, lora_config)
 
 # 5. 加载或创建训练数据
-# 示例数据：你可以替换为内部 FAQ、聊天记录等
 dataset = load_dataset("Abirate/english_quotes", split="train[:200]")
 
 def tokenize(example):
