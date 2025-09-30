@@ -1,0 +1,95 @@
+trigger: none
+
+schedules:
+  - cron: "0 2 * * *"  # 每天 UTC 00, 08, 16 运行
+    displayName: Daily Run
+    branches:
+      include:
+        - main
+    always: true
+
+pool:
+  vmImage: "ubuntu-latest"
+
+variables:
+  WIKI_REPO_URL: "<wiki git clone address>" 
+  WIKI_LOCAL_PATH: "wiki"
+  BLOB_CONN_STRING: "$(azureBlobConnectionString)"  #Azure Key Vault
+  CONTAINER_NAME: "engineering-docs"
+
+steps:
+
+- task: UsePythonVersion@0
+  inputs:
+    versionSpec: '3.10'
+
+- script: |
+    python -m pip install --upgrade pip
+    pip install azure-storage-blob
+  displayName: "Install Python packages"
+
+# Step 1: Clone internal wiki repo
+- script: |
+    git clone $(WIKI_REPO_URL) $(WIKI_LOCAL_PATH)
+  displayName: "Clone Wiki Repository"
+
+# Step 2: Extract and clean markdown / py files
+- script: |
+    import os
+    from azure.storage.blob import BlobServiceClient
+
+    repo_path = "$(WIKI_LOCAL_PATH)"
+    output_path = "prepared_docs"
+    os.makedirs(output_path, exist_ok=True)
+
+    def collect_files(repo_dir):
+        collected = []
+        for root, _, files in os.walk(repo_dir):
+            for f in files:
+                if f.endswith(".md") or f.endswith(".py"):
+                    path = os.path.join(root, f)
+                    try:
+                        with open(path, 'r', encoding='utf-8') as file:
+                            text = file.read()
+                            collected.append((f, text))
+                    except:
+                        pass
+        return collected
+
+    docs = collect_files(repo_path)
+
+    for i, (fname, content) in enumerate(docs):
+        clean_name = fname.replace("/", "_").replace("\\", "_")
+        with open(os.path.join(output_path, f"doc_{i}_{clean_name}.txt"), "w", encoding="utf-8") as f:
+            f.write(content)
+  displayName: "Extract and clean docs"
+  python: true
+
+# Step 3: Upload docs to Azure Blob Storage
+- script: |
+    from azure.storage.blob import BlobServiceClient
+    import os
+
+    conn_str = "$(BLOB_CONN_STRING)"
+    container_name = "$(CONTAINER_NAME)"
+    folder = "prepared_docs"
+
+    blob_service = BlobServiceClient.from_connection_string(conn_str)
+    container_client = blob_service.get_container_client(container_name)
+    try:
+        container_client.create_container()
+    except:
+        pass
+
+    for filename in os.listdir(folder):
+        filepath = os.path.join(folder, filename)
+        with open(filepath, "rb") as data:
+            container_client.upload_blob(name=filename, data=data, overwrite=True)
+  displayName: "Upload documents to Azure Blob"
+  python: true
+
+# Step 4: Call retriever update API from Retriever_api.py class
+- script: |
+    echo "Trigger retriever vector store rebuild API"
+    curl -X POST https://rag-api.azurewebsites.net/rebuild-index
+  displayName: "Trigger retriever index update"

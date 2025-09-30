@@ -1,3 +1,4 @@
+# 离线模型只做一次
 # !pip install transformers datasets peft accelerate bitsandbytes
 
 from transformers import AutoTokenizer, AutoModelForCausalLM, TrainingArguments, Trainer, DataCollatorForLanguageModeling

@@ -1,0 +1,18 @@
+rag_service/
+├── mcp/
+│   ├── __init__.py
+│   ├── retriever.py         ← 向量检索模块
+│   ├── generator.py         ← 加载 Mistral 模型 + 生成模块
+│   ├── orchestrator.py      ← MCP 协议：协调所有模块
+├── app.py                   ← FastAPI 服务入口
+├── requirements.txt         ← 所有依赖
+├── startup.sh               ← Azure App Service 启动脚本
+└── docs/
+    └── example_documents.txt  ← 示例文档（后期pipeline更新到Azure Blob）
+
+
+retriever.py：加载向量库 + 查询文档
+generator.py：加载 LoRA 微调模型 + 生成答案
+orchestrator.py：统一调用 retriever + generator
+app.py：FastAPI 接口
+requirements.txt + startup.sh：部署用
